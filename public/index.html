@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VeriScan AI — Deepfake & AI Media Detector</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-base: #070b14;
+      /* Low-opacity frosted glass so live video colors bleed through */
+      --bg-card: rgba(15, 23, 42, 0.28);
+      --border-subtle: rgba(255, 255, 255, 0.22);
+      --text-main: #f8fafc;
+      --text-muted: #cbd5e1;
+      --accent-cyan: #38bdf8;
+      --accent-indigo: #818cf8;
+      --danger: #f43f5e;
+      --danger-bg: rgba(244, 63, 94, 0.22);
+      --warning: #f59e0b;
+      --warning-bg: rgba(245, 158, 11, 0.22);
+      --safe: #10b981;
+      --safe-bg: rgba(16, 185, 129, 0.22);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 36px 20px 60px;
+      line-height: 1.5;
+      overflow-x: hidden;
+    }
+
+    /* Full-screen looping background video */
+    .bg-video {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: -2;
+      pointer-events: none;
+    }
+
+    /* Subtle dark veil so text stays crisp over bright frames */
+    .bg-overlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 35%, rgba(7, 11, 20, 0.25), rgba(7, 11, 20, 0.58));
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 720px;
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Header */
+    header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .brand-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(12px) saturate(160%);
+      -webkit-backdrop-filter: blur(12px) saturate(160%);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #f8fafc;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent-cyan);
+      box-shadow: 0 0 10px var(--accent-cyan);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.85); }
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4vw, 2.75rem);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      color: #e2e8f0;
+      font-size: 1rem;
+      max-width: 520px;
+      margin: 0 auto;
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
+    }
+
+    /* Main Translucent Adaptive Glass Card */
+    .card {
+      background: var(--bg-card);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1px solid var(--border-subtle);
+      border-radius: 22px;
+      padding: 28px;
+      box-shadow:
+        0 25px 50px -12px rgba(0, 0, 0, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      margin-bottom: 24px;
+    }
+
+    /* Model Selector */
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 20px;
+      flex-wrap: wrap;
+    }
+
+    .control-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #f1f5f9;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .select-wrapper {
+      position: relative;
+      flex: 1;
+      min-width: 240px;
+    }
+
+    select {
+      width: 100%;
+      appearance: none;
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: var(--text-main);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 12px;
+      padding: 11px 40px 11px 14px;
+      font-family: inherit;
+      font-size: 0.92rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
+    }
+
+    select option {
+      background: #0f172a;
+      color: #f8fafc;
+    }
+
+    select:focus, select:hover {
+      outline: none;
+      border-color: rgba(255, 255, 255, 0.5);
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .select-wrapper::after {
+      content: '▾';
+      position: absolute;
+      right: 14px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: #e2e8f0;
+      pointer-events: none;
+      font-size: 0.9rem;
+    }
+
+    /* Translucent Drag & Drop Zone */
+    .dropzone {
+      position: relative;
+      border: 2px dashed rgba(255, 255, 255, 0.35);
+      border-radius: 16px;
+      padding: 36px 24px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.06);
+      backdrop-filter: blur(10px) saturate(150%);
+      -webkit-backdrop-filter: blur(10px) saturate(150%);
+      cursor: pointer;
+      transition: all 0.25s ease;
+      overflow: hidden;
+    }
+
+    .dropzone:hover, .dropzone.dragover {
+      border-color: rgba(255, 255, 255, 0.7);
+      background: rgba(255, 255, 255, 0.14);
+      box-shadow: inset 0 0 28px rgba(255, 255, 255, 0.12);
+    }
+
+    .dropzone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+
+    .upload-icon {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 14px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+    }
+
+    .drop-title {
+      font-size: 1.05rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #ffffff;
+    }
+
+    .drop-hint {
+      font-size: 0.85rem;
+      color: rgba(248, 250, 252, 0.78);
+    }
+
+    /* Media Preview */
+    .preview-box {
+      display: none;
+      margin-top: 20px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: rgba(2, 6, 23, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      position: relative;
+    }
+
+    .preview-box.visible {
+      display: block;
+    }
+
+    .preview-media {
+      width: 100%;
+      max-height: 320px;
+      object-fit: contain;
+      display: block;
+      margin: 0 auto;
+    }
+
+    .scan-overlay {
+      display: none;
+      position: absolute;
+      inset: 0;
+      background: rgba(7, 11, 20, 0.4);
+      backdrop-filter: blur(2px);
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .scan-overlay.active {
+      display: flex;
+    }
+
+    .scan-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, transparent, #ffffff, var(--accent-cyan), transparent);
+      box-shadow: 0 0 18px 4px rgba(56, 189, 248, 0.55);
+      animation: scan 2.2s linear infinite;
+    }
+
+    @keyframes scan {
+      0% { top: 0%; }
+      50% { top: 98%; }
+      100% { top: 0%; }
+    }
+
+    .scan-text {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.85rem;
+      color: #ffffff;
+      background: rgba(7, 11, 20, 0.75);
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      letter-spacing: 0.04em;
+    }
+
+    .file-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 14px;
+      background: rgba(15, 23, 42, 0.55);
+      border-top: 1px solid rgba(255, 255, 255, 0.15);
+      font-size: 0.82rem;
+      color: #e2e8f0;
+    }
+
+    .file-name {
+      color: #ffffff;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 70%;
+    }
+
+    /* Translucent Adaptive Submit Button */
+    .btn-analyze {
+      width: 100%;
+      margin-top: 20px;
+      padding: 14px 20px;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.18);
+      backdrop-filter: blur(14px) saturate(180%);
+      -webkit-backdrop-filter: blur(14px) saturate(180%);
+      color: #ffffff;
+      font-family: inherit;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35);
+      transition: transform 0.15s ease, background 0.2s ease, border-color 0.2s ease;
+    }
+
+    .btn-analyze:hover:not(:disabled) {
+      transform: translateY(-1px);
+      background: rgba(255, 255, 255, 0.28);
+      border-color: rgba(255, 255, 255, 0.6);
+    }
+
+    .btn-analyze:active:not(:disabled) {
+      transform: translateY(0);
+    }
+
+    .btn-analyze:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    .spinner {
+      width: 18px;
+      height: 18px;
+      border: 2.5px solid rgba(255, 255, 255, 0.3);
+      border-top-color: #ffffff;
+      border-radius: 50%;
+      animation: spin 0.75s linear infinite;
+      display: none;
+    }
+
+    .btn-analyze.loading .spinner {
+      display: block;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Results Card */
+    #result {
+      display: none;
+      animation: fadeUp 0.35s ease;
+    }
+
+    #result.visible {
+      display: block;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .verdict-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 18px 20px;
+      border-radius: 14px;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    .verdict-banner.safe { background: var(--safe-bg); border: 1px solid rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+    .verdict-banner.warning { background: var(--warning-bg); border: 1px solid rgba(245, 158, 11, 0.45); color: #fcd34d; }
+    .verdict-banner.danger { background: var(--danger-bg); border: 1px solid rgba(244, 63, 94, 0.45); color: #fda4af; }
+    .verdict-banner.error { background: var(--danger-bg); border: 1px solid rgba(244, 63, 94, 0.5); color: #fecdd3; margin-bottom: 0; }
+
+    .verdict-label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      opacity: 0.9;
+      margin-bottom: 4px;
+      font-weight: 600;
+    }
+
+    .verdict-text {
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: var(--text-main);
+    }
+
+    .overall-pill {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.55rem;
+      font-weight: 700;
+      padding: 6px 14px;
+      border-radius: 10px;
+      background: rgba(2, 6, 23, 0.45);
+    }
+
+    /* Score Bars */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+
+    .metric-card {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 14px;
+      padding: 16px;
+    }
+
+    .metric-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 10px;
+    }
+
+    .metric-name {
+      font-size: 0.85rem;
+      color: #e2e8f0;
+      font-weight: 500;
+    }
+
+    .metric-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 8px;
+      background: rgba(255, 255, 255, 0.18);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+      width: 0%;
+    }
+
+    .fill-safe { background: linear-gradient(90deg, #059669, #34d399); }
+    .fill-warning { background: linear-gradient(90deg, #d97706, #fbbf24); }
+    .fill-danger { background: linear-gradient(90deg, #e11d48, #fb7185); }
+
+    /* Reasoning Box */
+    .reasoning-box {
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-left: 3px solid rgba(255, 255, 255, 0.6);
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 18px;
+    }
+
+    .reasoning-title {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #f8fafc;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .reasoning-text {
+      font-size: 0.94rem;
+      color: #f1f5f9;
+      line-height: 1.6;
+    }
+
+    /* Footer Metadata */
+    .result-footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.76rem;
+      color: #e2e8f0;
+    }
+
+    .chip {
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      padding: 5px 10px;
+      border-radius: 8px;
+    }
+
+    footer {
+      margin-top: 8px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: rgba(248, 250, 252, 0.75);
+      text-shadow: 0 1px 8px rgba(0, 0, 0, 0.5);
+    }
+  </style>
+</head>
+<body>
+  <!-- Continuous Looping Background Video -->
+  <video class="bg-video" autoplay loop muted playsinline>
+    <source src="/background.mp4" type="video/mp4" />
+  </video>
+  <div class="bg-overlay"></div>
+
+  <div class="container">
+    <header>
+      <div class="brand-badge">
+        <span class="pulse-dot"></span>
+        VeriScan AI Forensic Engine
+      </div>
+      <h1>Deepfake &amp; AI Media Detector</h1>
+      <p class="subtitle">
+        Upload an image or video to inspect synthetic artifacts, face-swap seams, and AI generation probabilities in real time.
+      </p>
+    </header>
+
+    <main class="card">
+      <form id="uploadForm">
+        <div class="control-row">
+          <label for="modelSelect" class="control-label">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v2a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><rect x="3" y="10" width="18" height="12" rx="4"/></svg>
+            Detection Model
+          </label>
+          <div class="select-wrapper">
+            <select id="modelSelect">
+              <option value="gemini-3.5-flash-lite" selected>Gemini 3.5 Flash-Lite — Fastest</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="dropzone" id="dropzone">
+          <input type="file" id="mediaInput" accept="image/*,video/*" required />
+          <div class="upload-icon">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </div>
+          <div class="drop-title">Drop your image or video here, or click to browse</div>
+          <div class="drop-hint">Supports JPG, PNG, WEBP, MP4, MOV &bull; Max 50 MB</div>
+        </div>
+
+        <div class="preview-box" id="previewBox">
+          <img id="imagePreview" class="preview-media" alt="Media preview" style="display: none;" />
+          <video id="videoPreview" class="preview-media" controls style="display: none;"></video>
+          <div class="scan-overlay" id="scanOverlay">
+            <div class="scan-line"></div>
+            <div class="scan-text">ANALYZING ARTIFACTS...</div>
+          </div>
+          <div class="file-meta">
+            <span class="file-name" id="fileName">No file selected</span>
+            <span id="fileSize">0 MB</span>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-analyze" id="submitBtn">
+          <span class="spinner"></span>
+          <span id="btnText">Upload &amp; Analyze Media</span>
+        </button>
+      </form>
+    </main>
+
+    <section class="card" id="result" aria-live="polite"></section>
+
+    <footer>
+      Powered by Node.js, Multer &amp; Google Gemini API
+    </footer>
+  </div>
+
+  <script>
+    const form = document.getElementById('uploadForm');
+    const mediaInput = document.getElementById('mediaInput');
+    const dropzone = document.getElementById('dropzone');
+    const previewBox = document.getElementById('previewBox');
+    const imagePreview = document.getElementById('imagePreview');
+    const videoPreview = document.getElementById('videoPreview');
+    const fileNameEl = document.getElementById('fileName');
+    const fileSizeEl = document.getElementById('fileSize');
+    const scanOverlay = document.getElementById('scanOverlay');
+    const submitBtn = document.getElementById('submitBtn');
+    const btnText = document.getElementById('btnText');
+    const resultDiv = document.getElementById('result');
+
+    let currentObjectUrl = null;
+
+    function formatBytes(bytes) {
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function showPreview(file) {
+      if (!file) return;
+      if (currentObjectUrl) URL.revokeObjectURL(currentObjectUrl);
+      currentObjectUrl = URL.createObjectURL(file);
+
+      fileNameEl.textContent = file.name;
+      fileSizeEl.textContent = formatBytes(file.size);
+      previewBox.classList.add('visible');
+
+      if (file.type.startsWith('video/')) {
+        imagePreview.style.display = 'none';
+        videoPreview.src = currentObjectUrl;
+        videoPreview.style.display = 'block';
+      } else {
+        videoPreview.style.display = 'none';
+        imagePreview.src = currentObjectUrl;
+        imagePreview.style.display = 'block';
+      }
+    }
+
+    function getRiskLevel(scoreNum) {
+      if (scoreNum >= 75) return 'danger';
+      if (scoreNum >= 40) return 'warning';
+      return 'safe';
+    }
+
+    function parsePercent(val) {
+      const n = parseFloat(String(val).replace('%', ''));
+      return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : 0;
+    }
+
+    // Drag & drop visual states
+    ['dragenter', 'dragover'].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.add('dragover');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((evt) => {
+      dropzone.addEventListener(evt, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('dragover');
+      });
+    });
+
+    mediaInput.addEventListener('change', () => {
+      showPreview(mediaInput.files[0]);
+      resultDiv.classList.remove('visible');
+    });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const file = mediaInput.files[0];
+      if (!file) return;
+
+      const selectedModel = document.getElementById('modelSelect').value;
+
+      submitBtn.disabled = true;
+      submitBtn.classList.add('loading');
+      btnText.textContent = 'Scanning Media...';
+      scanOverlay.classList.add('active');
+      resultDiv.classList.remove('visible');
+
+      const formData = new FormData();
+      formData.append('media', file);
+      formData.append('model', selectedModel);
+
+      try {
+        const res = await fetch('/api/detect', { method: 'POST', body: formData });
+        const data = await res.json();
+
+        if (data.error) {
+          resultDiv.innerHTML = `
+            <div class="verdict-banner error">
+              <div>
+                <div class="verdict-label">Analysis Error</div>
+                <div class="verdict-text" style="font-size: 0.98rem; font-weight: 500;">${data.error}</div>
+              </div>
+            </div>
+          `;
+          resultDiv.classList.add('visible');
+          return;
+        }
+
+        const overallNum = parsePercent(data.overallChance);
+        const aiNum = parsePercent(data.aiGeneratedChance);
+        const deepfakeNum = parsePercent(data.deepfakeChance);
+
+        const overallLevel = getRiskLevel(overallNum);
+        const aiLevel = getRiskLevel(aiNum);
+        const deepfakeLevel = getRiskLevel(deepfakeNum);
+
+        resultDiv.innerHTML = `
+          <div class="verdict-banner ${overallLevel}">
+            <div>
+              <div class="verdict-label">Detection Verdict</div>
+              <div class="verdict-text">${data.verdict}</div>
+            </div>
+            <div class="overall-pill">${data.overallChance}</div>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-name">AI-Generated Score</span>
+                <span class="metric-value">${data.aiGeneratedChance}</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill fill-${aiLevel}" data-width="${aiNum}%"></div>
+              </div>
+            </div>
+
+            <div class="metric-card">
+              <div class="metric-header">
+                <span class="metric-name">Face-Swap Deepfake</span>
+                <span class="metric-value">${data.deepfakeChance}</span>
+              </div>
+              <div class="progress-track">
+                <div class="progress-fill fill-${deepfakeLevel}" data-width="${deepfakeNum}%"></div>
+              </div>
+            </div>
+          </div>
+
+          ${data.reasoning ? `
+            <div class="reasoning-box">
+              <div class="reasoning-title">Forensic Reasoning</div>
+              <div class="reasoning-text">${data.reasoning}</div>
+            </div>
+          ` : ''}
+
+          <div class="result-footer">
+            <span class="chip">Model: ${data.modelUsed || selectedModel}</span>
+            <span class="chip">Type: ${data.mediaType || (file.type.startsWith('video/') ? 'video' : 'image')}</span>
+            <span class="chip">Stored: ${data.storedFile}</span>
+          </div>
+        `;
+
+        resultDiv.classList.add('visible');
+
+        requestAnimationFrame(() => {
+          document.querySelectorAll('.progress-fill').forEach((bar) => {
+            bar.style.width = bar.dataset.width;
+          });
+        });
+      } catch (err) {
+        resultDiv.innerHTML = `
+          <div class="verdict-banner error">
+            <div>
+              <div class="verdict-label">Connection Error</div>
+              <div class="verdict-text" style="font-size: 0.98rem; font-weight: 500;">Request failed. Make sure your Node.js server is running.</div>
+            </div>
+          </div>
+        `;
+        resultDiv.classList.add('visible');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('loading');
+        btnText.textContent = 'Upload & Analyze Media';
+        scanOverlay.classList.remove('active');
+      }
+    });
+  </script>
+</body>
+</html>
